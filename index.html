@@ -12,20 +12,29 @@
     color: #222;
   }
   .elec-anim h2 { font-size: 1.3rem; margin: 0 0 .25rem; }
-  .elec-anim .ea-sub { margin: 0 0 1rem; color: #555; font-size: .9rem; }
-  .elec-anim .ea-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
-  @media (max-width: 720px) { .elec-anim .ea-charts { grid-template-columns: 1fr; } }
-  .elec-anim .ea-chart h3 { font-size: 1.05rem; margin: 0; color: #8B1E3F; }
+  .elec-anim .ea-sub { margin: 0 0 .75rem; color: #555; font-size: .9rem; }
+  .elec-anim .ea-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  @media (max-width: 720px) {
+    .elec-anim .ea-charts { grid-template-columns: 1fr; }
+    .elec-anim .ea-desc { font-size: .78rem !important; }
+  }
+  .elec-anim .ea-chart {
+    border: 1px solid #e2d3d9; border-radius: 12px; background: #fff;
+    padding: .7rem .8rem .3rem; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  }
+  .elec-anim .ea-chart h3 { font-size: 1.05rem; margin: 0 0 .3rem; color: #8B1E3F; }
+  .elec-anim .ea-plot { position: relative; }
+  /* El resultado se muestra al final sobre el espacio que dejan libre los contenedores de plurinominales */
   .elec-anim .ea-result {
-    display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap;
-    margin: .3rem 0 .4rem; min-height: 4.2rem;
+    position: absolute; top: 0; left: 4%; right: 4%; margin: 0; pointer-events: none;
+    display: flex; flex-direction: column; align-items: flex-start; gap: .2rem;
     opacity: 0; transform: translateY(6px); transition: opacity .6s, transform .6s;
   }
   .elec-anim .ea-big {
-    font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 800; line-height: 1;
+    font-size: clamp(2.1rem, 4.8vw, 3.2rem); font-weight: 800; line-height: 1;
     color: #8B1E3F; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
   }
-  .elec-anim .ea-desc { font-size: .95rem; line-height: 1.3; color: #333; }
+  .elec-anim .ea-desc { font-size: .9rem; line-height: 1.3; color: #333; max-width: 70%; }
   .elec-anim .ea-desc b { color: #8B1E3F; }
   .elec-anim .ea-result.show { opacity: 1; transform: none; }
   .elec-anim svg { width: 100%; height: auto; display: block; }
@@ -56,8 +65,8 @@
   <h2>Coalición Morena–PT–PVEM: con y sin convenio de coalición</h2>
   <p class="ea-sub">El ancho de cada rectángulo es proporcional a su votación. Cada bolita representa un escaño.</p>
   <div class="ea-charts">
-    <div class="ea-chart"><h3></h3><p class="ea-result"></p><svg role="img"></svg></div>
-    <div class="ea-chart"><h3></h3><p class="ea-result"></p><svg role="img"></svg></div>
+    <div class="ea-chart"><h3></h3><div class="ea-plot"><p class="ea-result"></p><svg role="img"></svg></div></div>
+    <div class="ea-chart"><h3></h3><div class="ea-plot"><p class="ea-result"></p><svg role="img"></svg></div></div>
   </div>
   <div class="ea-bottom">
     <div class="ea-controls">
@@ -94,7 +103,7 @@
 
   // ===== Geometría común (las dos gráficas usan la misma escala) =====
   const W = 960, MARGIN = 40, GAP = 6, RECT_H = 250, PAD = 8, FS = 1.7;   // FS: escala de letra
-  const TOP_SPACE = 64, V_GAP = 84, BOTTOM_SPACE = 100;
+  const TOP_SPACE = 50, V_GAP = 115, BOTTOM_SPACE = 92;
   const NS = "http://www.w3.org/2000/svg";
   const root = document.getElementById("elecAnim");
   const btn = {
@@ -141,11 +150,15 @@
     sc.over = sc.seatPct - totalVote;
   });
 
-  const maxH = Math.max(RECT_H, ...SCENARIOS.flatMap(sc => PARTIES.map(p =>
-    Math.max(stackH(p.name, p.distritos), stackH(p.name, sc.afterConv[p.name]), stackH(p.name, sc.finalTot[p.name])))));
+  // Altura antes del reparto (los contenedores deben quedar arriba) y al final
+  // (las pilas finales pueden ocupar el espacio que dejan libre los contenedores)
+  const maxBefore = Math.max(RECT_H, ...SCENARIOS.flatMap(sc => PARTIES.map(p =>
+    Math.max(stackH(p.name, p.distritos), stackH(p.name, sc.afterConv[p.name])))));
+  const maxFinal = Math.max(RECT_H, ...SCENARIOS.flatMap(sc => PARTIES.map(p => stackH(p.name, sc.finalTot[p.name]))));
   const PLURI_H = Math.max(...SCENARIOS.flatMap(sc => PARTIES.map(p => stackH(p.name, sc.pluri[p.name]))));
   const PLURI_TOP = TOP_SPACE, PLURI_BOTTOM = PLURI_TOP + PLURI_H;
-  const AXIS_Y = PLURI_BOTTOM + V_GAP + maxH;
+  const LABEL_SPACE = 22 * FS + 24;
+  const AXIS_Y = Math.max(PLURI_BOTTOM + V_GAP + maxBefore, LABEL_SPACE + maxFinal);
   const H = AXIS_Y + BOTTOM_SPACE;
 
   // ===== Línea de tiempo (ms) =====
