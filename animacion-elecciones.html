@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coalición Morena–PT–PVEM: con y sin convenio</title>
+<style>
+  .elec-anim {
+    max-width: 1100px;
+    margin: 0 auto;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #222;
+  }
+  .elec-anim h2 { font-size: 1.3rem; margin: 0 0 .25rem; }
+  .elec-anim .ea-sub { margin: 0 0 1rem; color: #555; font-size: .9rem; }
+  .elec-anim .ea-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+  @media (max-width: 720px) { .elec-anim .ea-charts { grid-template-columns: 1fr; } }
+  .elec-anim .ea-chart h3 { font-size: 1.05rem; margin: 0; color: #8B1E3F; }
+  .elec-anim .ea-result {
+    display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap;
+    margin: .3rem 0 .4rem; min-height: 4.2rem;
+    opacity: 0; transform: translateY(6px); transition: opacity .6s, transform .6s;
+  }
+  .elec-anim .ea-big {
+    font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 800; line-height: 1;
+    color: #8B1E3F; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+  }
+  .elec-anim .ea-desc { font-size: .95rem; line-height: 1.3; color: #333; }
+  .elec-anim .ea-desc b { color: #8B1E3F; }
+  .elec-anim .ea-result.show { opacity: 1; transform: none; }
+  .elec-anim svg { width: 100%; height: auto; display: block; }
+  .elec-anim .ea-bottom { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; margin-top: 1rem; }
+  .elec-anim .ea-controls { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+  .elec-anim button {
+    border: 1px solid #8B1E3F; background: #fff; color: #8B1E3F;
+    padding: .4rem 1rem; border-radius: 999px; cursor: pointer; font-size: .9rem;
+    transition: background .2s, color .2s, opacity .2s;
+  }
+  .elec-anim button:hover:not(:disabled) { background: #8B1E3F; color: #fff; }
+  .elec-anim button.ea-primary { background: #8B1E3F; color: #fff; font-weight: 600; }
+  .elec-anim button.ea-primary:hover:not(:disabled) { background: #6d1631; }
+  .elec-anim button:disabled { opacity: .35; cursor: default; }
+  .elec-anim .ea-replay { margin-top: 1rem; }
+  .elec-anim .ea-text {
+    flex: 1 1 280px; margin: 0; padding: .9rem 1.1rem;
+    border-left: 4px solid #8B1E3F; background: #faf5f7; border-radius: 0 8px 8px 0;
+    font-size: 1rem; line-height: 1.5; min-height: 3em; transition: opacity .3s;
+  }
+  .elec-anim .ea-text strong { color: #8B1E3F; }
+  .elec-anim .ea-note { margin: .75rem 0 0; font-size: .78rem; color: #777; }
+</style>
+</head>
+<body>
+
+<div class="elec-anim" id="elecAnim">
+  <h2>Coalición Morena–PT–PVEM: con y sin convenio de coalición</h2>
+  <p class="ea-sub">El ancho de cada rectángulo es proporcional a su votación. Cada bolita representa un escaño.</p>
+  <div class="ea-charts">
+    <div class="ea-chart"><h3></h3><p class="ea-result"></p><svg role="img"></svg></div>
+    <div class="ea-chart"><h3></h3><p class="ea-result"></p><svg role="img"></svg></div>
+  </div>
+  <div class="ea-bottom">
+    <div class="ea-controls">
+      <button class="ea-primary ea-distrito" type="button" disabled>Elecciones de distrito</button>
+      <button class="ea-primary ea-convenio" type="button" disabled>Convenio de coalición</button>
+      <button class="ea-primary ea-pluri" type="button" disabled>Plurinominales</button>
+      <button class="ea-primary ea-reparte" type="button" disabled>Reparte plurinominales</button>
+      <button class="ea-replay" type="button">↻ Repetir</button>
+    </div>
+    <p class="ea-text" aria-live="polite"></p>
+  </div>
+  <p class="ea-note">Sin convenio, los plurinominales del PT y del PVEM son una aproximación: los que Morena ya no puede recibir por el tope de 8 puntos se reparten entre los demás partidos en proporción a sus votos.</p>
+</div>
+
+<script>
+(function () {
+  // ===== Datos (edítalos aquí) =====
+  const PARTIES = [
+    { name: "Morena", vote: 43.6, distritos: 256, color: "#8B1E3F", pluriColor: "#D98BA3" },
+    { name: "PT",     vote: 5.8,  distritos: 0,   color: "#D52B1E", pluriColor: "#111111" },
+    { name: "PVEM",   vote: 8.9,  distritos: 0,   color: "#2E9B47", pluriColor: "#2E9B47" }
+  ];
+  const SCENARIOS = [
+    { title: "Con convenio de coalición",
+      convenio: { from: "Morena", to: { PT: 38, PVEM: 57 } },
+      pluri: { Morena: 87, PT: 12, PVEM: 18 } },
+    { title: "Sin convenio de coalición",
+      convenio: null,
+      pluri: { Morena: 2, PT: 20, PVEM: 31 } }
+  ];
+  const CAMARA = 500, ANIO = 2024, TOPE = 8;        // tope de sobrerrepresentación (puntos)
+  const DOT_COLOR = "#8B1E3F";                       // guinda (diputados de distrito)
+  const PLURI_TITLE = "Plurinominales";
+
+  // ===== Geometría común (las dos gráficas usan la misma escala) =====
+  const W = 960, MARGIN = 40, GAP = 6, RECT_H = 250, PAD = 8, FS = 1.7;   // FS: escala de letra
+  const TOP_SPACE = 64, V_GAP = 84, BOTTOM_SPACE = 100;
+  const NS = "http://www.w3.org/2000/svg";
+  const root = document.getElementById("elecAnim");
+  const btn = {
+    dist: root.querySelector(".ea-distrito"), conv: root.querySelector(".ea-convenio"),
+    pluri: root.querySelector(".ea-pluri"), reparte: root.querySelector(".ea-reparte"),
+    replay: root.querySelector(".ea-replay")
+  };
+  const textBox = root.querySelector(".ea-text");
+
+  const totalVote = PARTIES.reduce((s, p) => s + p.vote, 0);
+  const usable = W - 2 * MARGIN - GAP * (PARTIES.length - 1);
+  const GEO = {};
+  { let x = MARGIN;
+    PARTIES.forEach(p => { GEO[p.name] = { x, w: usable * p.vote / totalVote }; x += GEO[p.name].w + GAP; }); }
+  const big = PARTIES.reduce((a, b) => (b.distritos > a.distritos ? b : a));
+  const CELL = (() => {
+    const iw = GEO[big.name].w - 2 * PAD, ih = RECT_H - 2 * PAD;
+    let cols = Math.max(1, Math.round(Math.sqrt(big.distritos * iw / ih))), rows = Math.ceil(big.distritos / cols);
+    while (rows * (iw / cols) > ih) { cols++; rows = Math.ceil(big.distritos / cols); }
+    return Math.min(iw / cols, ih / rows);
+  })();
+  const R = CELL * 0.4;
+  PARTIES.forEach(p => {
+    const g = GEO[p.name];
+    g.cols = Math.max(1, Math.floor((g.w - 2 * PAD) / CELL));
+    g.ox = g.x + (g.w - g.cols * CELL) / 2;
+  });
+  const stackH = (name, n) => (n > 0 ? 2 * PAD + Math.ceil(n / GEO[name].cols) * CELL : 0);
+  const slot = (name, i, baseY) => ({
+    x: GEO[name].ox + (i % GEO[name].cols + 0.5) * CELL,
+    y: baseY - PAD - (Math.floor(i / GEO[name].cols) + 0.5) * CELL
+  });
+
+  // Escaños por escenario: tras convenio y totales
+  SCENARIOS.forEach(sc => {
+    sc.afterConv = {}; sc.finalTot = {};
+    PARTIES.forEach(p => sc.afterConv[p.name] = p.distritos);
+    if (sc.convenio) for (const n in sc.convenio.to) {
+      sc.afterConv[n] += sc.convenio.to[n]; sc.afterConv[sc.convenio.from] -= sc.convenio.to[n];
+    }
+    PARTIES.forEach(p => sc.finalTot[p.name] = sc.afterConv[p.name] + sc.pluri[p.name]);
+    sc.seats = PARTIES.reduce((s, p) => s + sc.finalTot[p.name], 0);
+    sc.seatPct = 100 * sc.seats / CAMARA;
+    sc.over = sc.seatPct - totalVote;
+  });
+
+  const maxH = Math.max(RECT_H, ...SCENARIOS.flatMap(sc => PARTIES.map(p =>
+    Math.max(stackH(p.name, p.distritos), stackH(p.name, sc.afterConv[p.name]), stackH(p.name, sc.finalTot[p.name])))));
+  const PLURI_H = Math.max(...SCENARIOS.flatMap(sc => PARTIES.map(p => stackH(p.name, sc.pluri[p.name]))));
+  const PLURI_TOP = TOP_SPACE, PLURI_BOTTOM = PLURI_TOP + PLURI_H;
+  const AXIS_Y = PLURI_BOTTOM + V_GAP + maxH;
+  const H = AXIS_Y + BOTTOM_SPACE;
+
+  // ===== Línea de tiempo (ms) =====
+  const SEG_STAGGER = 350, SEG_DUR = 600;
+  const RECT_START = SEG_STAGGER * (PARTIES.length - 1) + SEG_DUR, RECT_DUR = 600;
+  const END_INTRO = RECT_START + RECT_DUR;
+  const DOT_START = END_INTRO + 100, DOT_STAGGER = 11, DOT_DUR = 500, DROP = 90;
+  const END1 = DOT_START + DOT_STAGGER * Math.max(0, big.distritos - 1) + DOT_DUR;
+  const MV_STAGGER = 22, MV_DUR = 1000, LIFT = 110;
+  const moves = sc => sc.convenio ? Object.values(sc.convenio.to).reduce((a, b) => a + b, 0) : 0;
+  const END2 = MV_STAGGER * Math.max(0, Math.max(...SCENARIOS.map(moves)) - 1) + MV_DUR;
+  const PL_STAGGER = 18, PL_DUR = 500;
+  const END_P = PL_STAGGER * Math.max(0, Math.max(...SCENARIOS.flatMap(sc => Object.values(sc.pluri))) - 1) + PL_DUR;
+  const SLIDE_DUR = 1000, POUR_START = 1150, POUR_STAGGER = 12, POUR_DUR = 600;
+  const lastLand = n => POUR_START + POUR_STAGGER * Math.max(0, n - 1) + POUR_DUR;
+  const END_R = Math.max(...SCENARIOS.flatMap(sc => Object.values(sc.pluri).map(lastLand))) + 600;
+  const SETTLE = 1500;
+
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeIn = t => t * t;
+  const easeInOut = t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const prog = (t, start, dur) => clamp((t - start) / dur);
+  const on = t => t !== null && t !== undefined;
+
+  // ===== Una gráfica =====
+  function makeChart(wrap, sc) {
+    const svg = wrap.querySelector("svg");
+    wrap.querySelector("h3").textContent = sc.title;
+    const resultEl = wrap.querySelector(".ea-result");
+    resultEl.innerHTML = `<span class="ea-big">${sc.seats}</span>` +
+      `<span class="ea-desc">diputados de la coalición<br>(${sc.seatPct.toFixed(1)}% de la Cámara) · sobrerrepresentación de <b>+${sc.over.toFixed(1)} puntos</b></span>`;
+    const bigEl = resultEl.querySelector(".ea-big");
+    let countRaf = null;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("aria-label", `${sc.title}: Morena ${sc.finalTot.Morena}, PT ${sc.finalTot.PT}, PVEM ${sc.finalTot.PVEM} diputados.`);
+    const el = (tag, attrs) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      svg.appendChild(e);
+      return e;
+    };
+    const src = sc.convenio ? sc.convenio.from : null;
+
+    el("line", { x1: MARGIN - 10, x2: W - MARGIN + 10, y1: AXIS_Y, y2: AXIS_Y, stroke: "#ccc", "stroke-width": 1 });
+    const pluriTitle = el("text", { x: MARGIN, y: PLURI_TOP - 18, "font-size": 15 * FS, fill: "#666", opacity: 0 });
+    pluriTitle.textContent = PLURI_TITLE;
+
+    const parts = PARTIES.map(b => {
+      const g = GEO[b.name], cx = g.x + g.w / 2;
+      const p = { ...b, ...g, pluri: sc.pluri[b.name] };
+      // Tapa: «intro» (cerrada desde el inicio), «convenio» (al recibir distritos) o «reparte» (al recibir pluris)
+      p.lidMode = b.distritos > 0 ? "intro" : (sc.convenio && b.name in sc.convenio.to ? "convenio" : "reparte");
+      const thick = p.lidMode !== "intro";
+      p.rect  = el("rect", { x: p.x, y: AXIS_Y, width: p.w, height: 0, fill: p.color, "fill-opacity": 0.06 });
+      p.sides = el("path", { d: "", fill: "none", stroke: p.color, "stroke-opacity": 0.5, "stroke-width": 1 });
+      p.lid   = el("line", { x1: p.x - 1, x2: p.x + p.w + 1, y1: AXIS_Y, y2: AXIS_Y, stroke: p.color,
+                             "stroke-width": thick ? 4 : 1.5, "stroke-opacity": thick ? 1 : 0.5, opacity: 0 });
+      p.seg = el("line", { x1: p.x, x2: p.x, y1: AXIS_Y, y2: AXIS_Y, stroke: p.color, "stroke-width": 8 });
+      p.lblName = el("text", { x: cx, y: AXIS_Y + 18 * FS + 10, "text-anchor": "middle",
+                               "font-size": 18 * FS, "font-weight": 700, fill: p.color, opacity: 0 });
+      p.lblName.textContent = p.name;
+      p.lblVote = el("text", { x: cx, y: AXIS_Y + 34 * FS + 18, "text-anchor": "middle",
+                               "font-size": 16 * FS, fill: "#444", opacity: 0 });
+      p.lblVote.textContent = p.vote.toFixed(1) + "%";
+      p.lblCount = el("text", { x: cx, y: AXIS_Y - RECT_H - 16, "text-anchor": "middle",
+                                "font-size": 22 * FS, "font-weight": 700, fill: "#222", opacity: 0 });
+      p.pBox = el("rect", { x: p.x, y: PLURI_TOP, width: p.w, height: PLURI_H, fill: p.color, "fill-opacity": 0.04,
+                            stroke: p.color, "stroke-opacity": 0.5, "stroke-width": 1, "stroke-dasharray": "6 5", opacity: 0 });
+      p.lblPluri = el("text", { x: cx, y: PLURI_TOP - 14, "text-anchor": "middle",
+                                "font-size": 18 * FS, "font-weight": 700, fill: "#555", opacity: 0 });
+      return p;
+    });
+    const byName = n => parts.find(p => p.name === n);
+
+    // Bolitas de distrito
+    const dots = [];
+    parts.forEach(p => {
+      for (let i = 0; i < p.distritos; i++) {
+        const s = slot(p.name, i, AXIS_Y);
+        dots.push({ home: p, idx: i, sx: s.x, sy: s.y,
+                    c: el("circle", { cx: s.x, cy: s.y, r: R, fill: DOT_COLOR, opacity: 0 }) });
+      }
+    });
+    if (sc.convenio) {
+      const srcDots = dots.filter(d => d.home.name === src).sort((a, b) => b.idx - a.idx);
+      const quota = Object.entries(sc.convenio.to).map(([n, q]) => ({ p: byName(n), q, got: 0 }));
+      const total = quota.reduce((s, o) => s + o.q, 0);
+      for (let k = 0; k < total; k++) {
+        const o = quota.filter(o => o.got < o.q).sort((a, b) => a.got / a.q - b.got / b.q)[0];
+        const t = slot(o.p.name, o.p.distritos + o.got, AXIS_Y);
+        srcDots[k].move = { k, to: o.p, tx: t.x, ty: t.y };
+        o.got++;
+      }
+    }
+    // Bolitas plurinominales
+    const pDots = [];
+    parts.forEach(p => {
+      for (let i = 0; i < p.pluri; i++) {
+        const s = slot(p.name, i, PLURI_BOTTOM);
+        const t = slot(p.name, sc.afterConv[p.name] + i, AXIS_Y);
+        pDots.push({ p, i, sx: s.x, sy: s.y, tx: t.x, ty: t.y,
+                     c: el("circle", { cx: s.x, cy: s.y, r: R, fill: p.pluriColor, opacity: 0 }) });
+      }
+    });
+
+    function render(T, snap) {
+      const { t1, tp, tr } = T;
+      const t2 = sc.convenio ? T.t2 : null;
+      const count = {}, inBox = {};
+      parts.forEach((p, i) => {
+        count[p.name] = 0; inBox[p.name] = 0;
+        const s = easeOut(prog(t1, i * SEG_STAGGER, SEG_DUR));
+        p.seg.setAttribute("x2", p.x + p.w * s);
+        p.lblName.setAttribute("opacity", s);
+        p.lblVote.setAttribute("opacity", s);
+        p.rr = easeOut(prog(t1, RECT_START, RECT_DUR));
+        p.slide = on(tr) ? easeInOut(prog(tr, 0, SLIDE_DUR)) : 0;
+      });
+      pluriTitle.setAttribute("opacity", parts[0].rr * (on(tr) ? 1 - prog(tr, 0, 300) : 1));
+
+      dots.forEach(d => {
+        const q1 = prog(t1, DOT_START + d.idx * DOT_STAGGER, DOT_DUR);
+        let cx = d.sx, cy = d.sy - DROP * (1 - easeOut(q1));
+        let owner = q1 >= 1 ? d.home : null;
+        if (on(t2) && d.move) {
+          const q2 = prog(t2, d.move.k * MV_STAGGER, MV_DUR);
+          if (q2 > 0) {
+            const e = easeInOut(q2);
+            const ctrlX = (d.sx + d.move.tx) / 2, ctrlY = Math.min(d.sy, d.move.ty) - LIFT;
+            cx = (1 - e) * (1 - e) * d.sx + 2 * (1 - e) * e * ctrlX + e * e * d.move.tx;
+            cy = (1 - e) * (1 - e) * d.sy + 2 * (1 - e) * e * ctrlY + e * e * d.move.ty;
+            owner = q2 >= 1 ? d.move.to : null;
+          }
+        }
+        d.c.setAttribute("cx", cx);
+        d.c.setAttribute("cy", cy);
+        d.c.setAttribute("opacity", clamp(q1 * 3));
+        if (owner) count[owner.name]++;
+      });
+
+      pDots.forEach(d => {
+        const p = d.p;
+        const qp = on(tp) ? prog(tp, d.i * PL_STAGGER, PL_DUR) : 0;
+        let cx = d.sx, cy = d.sy - DROP * 0.6 * (1 - easeOut(qp));
+        const qr = on(tr) ? prog(tr, POUR_START + d.i * POUR_STAGGER, POUR_DUR) : 0;
+        if (on(tr)) {
+          const yTop = d.sy + p.D * p.slide;
+          cx = d.sx + (d.tx - d.sx) * easeInOut(qr);
+          cy = yTop + (d.ty - yTop) * easeIn(qr);
+        }
+        d.c.setAttribute("cx", cx);
+        d.c.setAttribute("cy", cy);
+        d.c.setAttribute("opacity", clamp(qp * 3));
+        if (qr >= 1) count[p.name]++;
+        else if (qp >= 1 && qr === 0) inBox[p.name]++;
+      });
+
+      parts.forEach(p => {
+        const n = count[p.name];
+        p.lblCount.textContent = n;
+
+        const srcDone = p.name === src && on(t2) && t2 >= END2;
+        const hT = srcDone ? stackH(p.name, n) : Math.max(RECT_H, stackH(p.name, n));
+        p.bh = snap || p.bh === undefined ? hT : p.bh + (hT - p.bh) * 0.15;
+        const boxH = p.rr < 1 ? RECT_H * p.rr : p.bh;
+        const top = AXIS_Y - boxH;
+        p.rect.setAttribute("y", top);
+        p.rect.setAttribute("height", boxH);
+        p.sides.setAttribute("d", `M${p.x},${AXIS_Y} V${top} M${p.x + p.w},${AXIS_Y} V${top}`);
+
+        const back = on(tr) ? prog(tr, lastLand(p.pluri) + 100, 400) : 0;
+        const lblHide = on(tr) ? prog(tr, 0, 300) * (1 - back) : 0;
+        let lidE, lidHide = 0, drop = 0;
+        if (p.lidMode === "intro") {
+          lidE = p.rr;
+          lidHide = on(tr) ? prog(tr, POUR_START - 150, 200) * (1 - back) : 0;
+        } else if (p.lidMode === "convenio") {
+          if (on(t2) && n >= sc.afterConv[p.name]) {
+            if (p.lidT === undefined) p.lidT = t2;
+            lidE = snap ? 1 : easeOut(prog(t2, p.lidT + 150, 450));
+          } else lidE = 0;
+          lidHide = on(tr) ? prog(tr, POUR_START - 150, 200) * (1 - back) : 0;
+          drop = 30 * (1 - lidE);
+        } else {
+          lidE = on(tr) ? (snap ? 1 : easeOut(prog(tr, lastLand(p.pluri) + 150, 450))) : 0;
+          drop = 30 * (1 - lidE);
+        }
+        const lidY = top - drop;
+        p.lid.setAttribute("y1", lidY);
+        p.lid.setAttribute("y2", lidY);
+        p.lid.setAttribute("opacity", lidE * (1 - lidHide));
+
+        const target = Math.min(top, lidE > 0 ? lidY : Infinity) - 16;
+        p.ly = snap || p.ly === undefined ? target : p.ly + (target - p.ly) * 0.18;
+        p.lblCount.setAttribute("y", p.ly);
+        p.lblCount.setAttribute("opacity", p.rr * (1 - lblHide));
+
+        const dy = on(tr) ? p.D * p.slide : 0;
+        p.pBox.setAttribute("y", PLURI_TOP + dy);
+        p.pBox.setAttribute("opacity", p.rr * (on(tr) ? 1 - prog(tr, POUR_START, 350) : 1));
+        p.lblPluri.textContent = inBox[p.name];
+        p.lblPluri.setAttribute("y", PLURI_TOP - 14 + dy);
+        p.lblPluri.setAttribute("opacity", p.rr * (on(tr) ? 1 - prog(tr, POUR_START, 300) : 1));
+      });
+    }
+
+    return {
+      render,
+      reset() { parts.forEach(p => { p.lidT = undefined; p.bh = undefined; p.ly = undefined; p.D = 0; }); this.showResult(false); },
+      prepareReparte() { parts.forEach(p => { p.D = (AXIS_Y - p.bh) - PLURI_BOTTOM; }); },
+      showResult(v, animate) {
+        cancelAnimationFrame(countRaf);
+        resultEl.classList.toggle("show", v);
+        if (!v || !animate) { bigEl.textContent = sc.seats; return; }
+        const start = performance.now(), dur = 1200;   // el número cuenta hasta el total
+        const step = () => {
+          const k = Math.min(1, (performance.now() - start) / dur);
+          bigEl.textContent = Math.round(sc.seats * (1 - Math.pow(1 - k, 3)));
+          if (k < 1) countRaf = requestAnimationFrame(step);
+        };
+        step();
+      }
+    };
+  }
+
+  const charts = [...root.querySelectorAll(".ea-chart")].map((w, i) => makeChart(w, SCENARIOS[i]));
+  const renderAll = (T, snap) => charts.forEach(c => c.render(T, snap));
+
+  // ===== Explicación =====
+  const fmt = v => v.toFixed(1);
+  const [CON, SIN] = SCENARIOS;
+  const srcName = CON.convenio.from, srcP = PARTIES.find(p => p.name === srcName);
+  const transfers = Object.entries(CON.convenio.to).map(([n, q]) => `${q} distritos al ${n}`).join(" y ");
+  const cap = Math.floor((srcP.vote + TOPE) / 100 * CAMARA);
+  const twoThirds = Math.ceil(CAMARA * 2 / 3);
+  const sumTxt = sc => PARTIES.map(p => sc.finalTot[p.name]).join(" + ");
+  const listPluri = sc => PARTIES.map(p => `${p.name} ${sc.pluri[p.name]}`).join(", ");
+  const others = PARTIES.filter(p => p.name !== srcName);
+  const TEXTS = [
+    `Primero se realizan las elecciones de distrito. Los porcentajes corresponden a las elecciones de ${ANIO}. Oprima el botón <strong>«Elecciones de distrito»</strong>.`,
+    `${srcName} ganó por mayoría de votos en <strong>${srcP.distritos} distritos</strong> y, por ende, la coalición. Aplicamos ahora el Convenio de Coalición, solo en la gráfica de la izquierda (oprima el botón <strong>«Convenio de coalición»</strong>).`,
+    `A la izquierda, ${srcName} le transfiere <strong>${transfers}</strong>. A la derecha, sin convenio, ${srcName} conserva sus ${srcP.distritos} distritos. Ahora calculamos cuántos plurinominales le tocan a cada partido (oprima el botón <strong>«Plurinominales»</strong>).`,
+    `Con convenio, los plurinominales van en proporción a los votos: ${listPluri(CON)}. Sin convenio, ${srcName} topa con el límite de ${TOPE} puntos de sobrerrepresentación (${cap} diputados) y solo recibe <strong>${SIN.pluri[srcName]}</strong>; ${others.map(p => `al ${p.name} le tocan ${SIN.pluri[p.name]}`).join(" y ")}. Ahora los plurinominales se distribuyen a los partidos (oprima el botón <strong>«Reparte plurinominales»</strong>).`,
+    `Con convenio, la coalición obtiene ${sumTxt(CON)} = <strong>${CON.seats} diputados</strong> (${fmt(CON.seatPct)}% de la Cámara); sin convenio, ${sumTxt(SIN)} = <strong>${SIN.seats}</strong> (${fmt(SIN.seatPct)}%), con el mismo <strong>${fmt(totalVote)}% de los votos</strong>. El convenio le da <strong>${CON.seats - SIN.seats} diputados más</strong>` +
+      (CON.seats >= twoThirds && SIN.seats < twoThirds ? ` y la lleva por encima de la mayoría calificada de dos tercios (${twoThirds}).` : ".")
+  ];
+  let textStage = -1;
+  function setText(i) {
+    if (i === textStage) return;
+    textStage = i;
+    textBox.style.opacity = 0;
+    setTimeout(() => { textBox.innerHTML = TEXTS[i]; textBox.style.opacity = 1; }, 200);
+  }
+
+  // ===== Control =====
+  // Fases: 1 intro · 2 espera distrito · 3 distritos · 4 espera convenio · 5 convenio
+  //        6 espera pluris · 7 pluris · 8 espera reparto · 9 reparto · 10 fin
+  let raf = null, phase = 0, t0 = 0, tc = null, tpS = null, trS = null;
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const setBtns = active => ["dist", "conv", "pluri", "reparte"].forEach(k => btn[k].disabled = k !== active);
+  const times = now => ({
+    t1: phase === 1 ? Math.min(now - t0, END_INTRO) : now - t0,
+    t2: tc === null ? null : now - tc,
+    tp: tpS === null ? null : now - tpS,
+    tr: trS === null ? null : now - trS
+  });
+  function finish(animate) { charts.forEach(c => c.showResult(true, animate)); setText(4); }
+
+  // Recuerda el último paso completado: si la página se recarga, vuelve a ese estado
+  // (solo «Repetir» regresa al principio)
+  const KEY = "elecAnim-paso";
+  const save = ph => { try { sessionStorage.setItem(KEY, String(ph)); } catch (e) {} };
+  const load = () => { try { return parseInt(sessionStorage.getItem(KEY), 10) || 0; } catch (e) { return 0; } };
+  const clear = () => { try { sessionStorage.removeItem(KEY); } catch (e) {} };
+  const BTN_FOR = { 2: "dist", 4: "conv", 6: "pluri", 8: "reparte", 10: null };
+  const TEXT_FOR = { 2: 0, 4: 1, 6: 2, 8: 3, 10: 4 };
+  function restore(ph) {
+    const now = performance.now(), far = 1e6;
+    charts.forEach(c => c.reset());
+    t0 = ph === 2 ? now - END_INTRO : now - far;
+    tc  = ph >= 6  ? now - far : null;
+    tpS = ph >= 8  ? now - far : null;
+    trS = ph >= 10 ? now - far : null;
+    phase = ph;
+    renderAll(times(now), true);
+    setBtns(BTN_FOR[ph]);
+    ph === 10 ? finish() : setText(TEXT_FOR[ph]);
+  }
+
+  function frame() {
+    const T = times(performance.now());
+    renderAll(T, false);
+    if (phase === 1 && T.t1 >= END_INTRO)      { phase = 2; setBtns("dist"); save(2); return; }
+    if (phase === 3 && T.t1 >= END1)           { phase = 4; setBtns("conv"); save(4); return; }
+    if (phase === 5 && T.t2 >= END2 + SETTLE)  { phase = 6; setBtns("pluri"); save(6); return; }
+    if (phase === 7 && T.tp >= END_P)          { phase = 8; setBtns("reparte"); save(8); return; }
+    if (phase === 9 && T.tr >= END_R && textStage !== 4) { finish(true); save(10); }
+    if (phase === 9 && T.tr >= END_R + SETTLE) { phase = 10; return; }
+    raf = requestAnimationFrame(frame);
+  }
+  const run = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); };
+
+  function jump(next, active) {   // con «reducir movimiento»: salta al final de cada paso
+    const now = performance.now(), far = 1e6;
+    phase = next; setBtns(active);
+    t0 = now - far;
+    if (tc !== null) tc = now - far;
+    if (tpS !== null) tpS = now - far;
+    if (trS !== null) trS = now - far;
+    renderAll(times(now), true);
+    save(next);
+  }
+
+  function play() {
+    cancelAnimationFrame(raf);
+    tc = tpS = trS = null; setBtns(null); setText(0);
+    charts.forEach(c => c.reset());
+    phase = 1; t0 = performance.now();
+    renderAll(times(t0), true);
+    if (reduced()) { t0 = performance.now() - END_INTRO; renderAll(times(performance.now()), true); phase = 2; setBtns("dist"); return; }
+    run();
+  }
+
+  btn.dist.addEventListener("click", () => {
+    if (phase !== 2) return;
+    setBtns(null); phase = 3; setText(1);
+    t0 = performance.now() - END_INTRO;
+    reduced() ? jump(4, "conv") : run();
+  });
+  btn.conv.addEventListener("click", () => {
+    if (phase !== 4) return;
+    setBtns(null); phase = 5; setText(2);
+    const now = performance.now();
+    t0 = now - END1; tc = now;
+    reduced() ? jump(6, "pluri") : run();
+  });
+  btn.pluri.addEventListener("click", () => {
+    if (phase !== 6) return;
+    setBtns(null); phase = 7; setText(3);
+    tpS = performance.now();
+    reduced() ? jump(8, "reparte") : run();
+  });
+  btn.reparte.addEventListener("click", () => {
+    if (phase !== 8) return;
+    setBtns(null); phase = 9;
+    charts.forEach(c => c.prepareReparte());
+    trS = performance.now();
+    reduced() ? (jump(10, null), finish()) : run();
+  });
+  btn.replay.addEventListener("click", () => { clear(); play(); });
+
+  renderAll({ t1: 0, t2: null, tp: null, tr: null }, true);
+  setText(0);
+
+  // Arranca sola una única vez, cuando entra en pantalla; después solo «Repetir» reinicia
+  let autoStarted = false;
+  const saved = load();
+  if (saved in BTN_FOR) { autoStarted = true; restore(saved); }
+  else if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(entries => {
+      if (!autoStarted && entries.some(e => e.isIntersecting)) { autoStarted = true; io.disconnect(); play(); }
+    }, { threshold: 0.2 });
+    io.observe(root);
+  } else {
+    play();
+  }
+})();
+</script>
+
+</body>
+</html>
