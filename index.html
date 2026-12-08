@@ -38,7 +38,7 @@
   .elec-anim .ea-desc b { color: #8B1E3F; }
   .elec-anim .ea-result.show { opacity: 1; transform: none; }
   .elec-anim svg { width: 100%; height: auto; display: block; }
-  .elec-anim .ea-bottom { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; margin-top: 1rem; }
+  .elec-anim .ea-bottom { display: flex; gap: 1.5rem; align-items: flex-start; flex-wrap: wrap; margin: 0 0 1rem; }
   .elec-anim .ea-controls { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
   .elec-anim button {
     border: 1px solid #8B1E3F; background: #fff; color: #8B1E3F;
@@ -49,13 +49,39 @@
   .elec-anim button.ea-primary { background: #8B1E3F; color: #fff; font-weight: 600; }
   .elec-anim button.ea-primary:hover:not(:disabled) { background: #6d1631; }
   .elec-anim button:disabled { opacity: .35; cursor: default; }
-  .elec-anim .ea-replay { margin-top: 1rem; }
+  .elec-anim .ea-replay { margin-top: .6rem; }
   .elec-anim .ea-text {
     flex: 1 1 280px; margin: 0; padding: .9rem 1.1rem;
     border-left: 4px solid #8B1E3F; background: #faf5f7; border-radius: 0 8px 8px 0;
     font-size: 1rem; line-height: 1.5; min-height: 3em; transition: opacity .3s;
   }
   .elec-anim .ea-text strong { color: #8B1E3F; }
+  .elec-anim .ea-text p { margin: 0; }
+  /* Instrucción de oprimir un botón: en su propia línea y resaltada */
+  .elec-anim .ea-action {
+    display: inline-flex; align-items: center; gap: .5rem; margin-top: .7rem;
+    padding: .45rem .9rem; border-radius: 8px;
+    background: #8B1E3F; color: #fff; font-weight: 700; font-size: 1rem;
+    animation: ea-nudge 1.6s ease-in-out infinite;
+  }
+  .elec-anim .ea-action .ea-arrow { font-size: 1.1rem; line-height: 1; }
+  .elec-anim .ea-action .ea-up { display: none; }
+  @media (max-width: 560px) {   /* botones arriba del texto: la flecha apunta hacia arriba */
+    .elec-anim .ea-action .ea-left { display: none; }
+    .elec-anim .ea-action .ea-up { display: inline; }
+  }
+  /* Mientras corre la animación, la instrucción espera (sin mover el diseño) */
+  .elec-anim .ea-text.waiting .ea-action { visibility: hidden; animation: none; }
+  @keyframes ea-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(-5px); } }
+  /* El botón que toca oprimir late suavemente */
+  .elec-anim button.ea-primary:not(:disabled) { animation: ea-pulse 1.6s ease-in-out infinite; }
+  @keyframes ea-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(139,30,63,.45); }
+    50%      { box-shadow: 0 0 0 7px rgba(139,30,63,0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .elec-anim .ea-action, .elec-anim button.ea-primary:not(:disabled) { animation: none; }
+  }
   .elec-anim .ea-note { margin: .75rem 0 0; font-size: .78rem; color: #777; }
 </style>
 </head>
@@ -64,10 +90,6 @@
 <div class="elec-anim" id="elecAnim">
   <h2>Coalición Morena–PT–PVEM: con y sin convenio de coalición</h2>
   <p class="ea-sub">El ancho de cada rectángulo es proporcional a su votación. Cada bolita representa un escaño.</p>
-  <div class="ea-charts">
-    <div class="ea-chart"><h3></h3><div class="ea-plot"><p class="ea-result"></p><svg role="img"></svg></div></div>
-    <div class="ea-chart"><h3></h3><div class="ea-plot"><p class="ea-result"></p><svg role="img"></svg></div></div>
-  </div>
   <div class="ea-bottom">
     <div class="ea-controls">
       <button class="ea-primary ea-distrito" type="button" disabled>Elecciones de distrito</button>
@@ -76,7 +98,11 @@
       <button class="ea-primary ea-reparte" type="button" disabled>Reparte plurinominales</button>
       <button class="ea-replay" type="button">↻ Repetir</button>
     </div>
-    <p class="ea-text" aria-live="polite"></p>
+    <div class="ea-text" aria-live="polite"></div>
+  </div>
+  <div class="ea-charts">
+    <div class="ea-chart"><h3></h3><div class="ea-plot"><p class="ea-result"></p><svg role="img"></svg></div></div>
+    <div class="ea-chart"><h3></h3><div class="ea-plot"><p class="ea-result"></p><svg role="img"></svg></div></div>
   </div>
   <p class="ea-note">Sin convenio, los plurinominales del PT y del PVEM son una aproximación: los que Morena ya no puede recibir por el tope de 8 puntos se reparten entre los demás partidos en proporción a sus votos.</p>
 </div>
@@ -398,13 +424,14 @@
   const sumTxt = sc => PARTIES.map(p => sc.finalTot[p.name]).join(" + ");
   const listPluri = sc => PARTIES.map(p => `${p.name} ${sc.pluri[p.name]}`).join(", ");
   const others = PARTIES.filter(p => p.name !== srcName);
+  const press = label => `<div class="ea-action"><span class="ea-arrow ea-left">◀</span><span class="ea-arrow ea-up">▲</span> Oprima el botón «${label}»</div>`;
   const TEXTS = [
-    `Primero se realizan las elecciones de distrito. Los porcentajes corresponden a las elecciones de ${ANIO}. Oprima el botón <strong>«Elecciones de distrito»</strong>.`,
-    `${srcName} ganó por mayoría de votos en <strong>${srcP.distritos} distritos</strong> y, por ende, la coalición. Aplicamos ahora el Convenio de Coalición, solo en la gráfica de la izquierda (oprima el botón <strong>«Convenio de coalición»</strong>).`,
-    `A la izquierda, ${srcName} le transfiere <strong>${transfers}</strong>. A la derecha, sin convenio, ${srcName} conserva sus ${srcP.distritos} distritos. Ahora calculamos cuántos plurinominales le tocan a cada partido (oprima el botón <strong>«Plurinominales»</strong>).`,
-    `Con convenio, los plurinominales van en proporción a los votos: ${listPluri(CON)}. Sin convenio, ${srcName} topa con el límite de ${TOPE} puntos de sobrerrepresentación (${cap} diputados) y solo recibe <strong>${SIN.pluri[srcName]}</strong>; ${others.map(p => `al ${p.name} le tocan ${SIN.pluri[p.name]}`).join(" y ")}. Ahora los plurinominales se distribuyen a los partidos (oprima el botón <strong>«Reparte plurinominales»</strong>).`,
-    `Con convenio, la coalición obtiene ${sumTxt(CON)} = <strong>${CON.seats} diputados</strong> (${fmt(CON.seatPct)}% de la Cámara); sin convenio, ${sumTxt(SIN)} = <strong>${SIN.seats}</strong> (${fmt(SIN.seatPct)}%), con el mismo <strong>${fmt(totalVote)}% de los votos</strong>. El convenio le da <strong>${CON.seats - SIN.seats} diputados más</strong>` +
-      (CON.seats >= twoThirds && SIN.seats < twoThirds ? ` y la lleva por encima de la mayoría calificada de dos tercios (${twoThirds}).` : ".")
+    `<p>Primero se realizan las elecciones de distrito. Los porcentajes corresponden a las elecciones de ${ANIO}.</p>` + press("Elecciones de distrito"),
+    `<p>${srcName} ganó por mayoría de votos en <strong>${srcP.distritos} distritos</strong> y, por ende, la coalición. Aplicamos ahora el Convenio de Coalición, solo en la gráfica de la izquierda.</p>` + press("Convenio de coalición"),
+    `<p>A la izquierda, ${srcName} le transfiere <strong>${transfers}</strong>. A la derecha, sin convenio, ${srcName} conserva sus ${srcP.distritos} distritos. Ahora calculamos cuántos plurinominales le tocan a cada partido.</p>` + press("Plurinominales"),
+    `<p>Con convenio, los plurinominales van en proporción a los votos: ${listPluri(CON)}. Sin convenio, ${srcName} topa con el límite de ${TOPE} puntos de sobrerrepresentación (${cap} diputados) y solo recibe <strong>${SIN.pluri[srcName]}</strong>; ${others.map(p => `al ${p.name} le tocan ${SIN.pluri[p.name]}`).join(" y ")}. Ahora los plurinominales se distribuyen a los partidos.</p>` + press("Reparte plurinominales"),
+    `<p>Con convenio, la coalición obtiene ${sumTxt(CON)} = <strong>${CON.seats} diputados</strong> (${fmt(CON.seatPct)}% de la Cámara); sin convenio, ${sumTxt(SIN)} = <strong>${SIN.seats}</strong> (${fmt(SIN.seatPct)}%), con el mismo <strong>${fmt(totalVote)}% de los votos</strong>. El convenio le da <strong>${CON.seats - SIN.seats} diputados más</strong>` +
+      (CON.seats >= twoThirds && SIN.seats < twoThirds ? ` y la lleva por encima de la mayoría calificada de dos tercios (${twoThirds}).</p>` : ".</p>")
   ];
   let textStage = -1;
   function setText(i) {
@@ -419,7 +446,10 @@
   //        6 espera pluris · 7 pluris · 8 espera reparto · 9 reparto · 10 fin
   let raf = null, phase = 0, t0 = 0, tc = null, tpS = null, trS = null;
   const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const setBtns = active => ["dist", "conv", "pluri", "reparte"].forEach(k => btn[k].disabled = k !== active);
+  const setBtns = active => {
+    ["dist", "conv", "pluri", "reparte"].forEach(k => btn[k].disabled = k !== active);
+    textBox.classList.toggle("waiting", !active);   // la instrucción aparece cuando su botón ya se puede oprimir
+  };
   const times = now => ({
     t1: phase === 1 ? Math.min(now - t0, END_INTRO) : now - t0,
     t2: tc === null ? null : now - tc,
